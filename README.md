@@ -263,11 +263,15 @@ The pipeline natively parses datasets matching the format of Mendeley Dataset 4j
 
 ## Generated Artifacts
 
-Upon running `python run_pipeline.py`, the following artifacts are produced:
-- `figures/fig1_global_shap_beeswarm.[png|pdf]`: Global SHAP feature ranking for Delta_SR.
-- `figures/fig2_wind_resuspension_threshold.[png|pdf]`: 1D wind dependence curve with annotated v_crit transition regime and 95% CI ribbon.
+Upon running `python run_pipeline.py` or `python generate_paper_artifacts.py`, the following publication-quality artifacts are produced:
+- `figures/fig1_global_shap_beeswarm.[png|pdf]`: Global SHAP feature ranking and impact distribution across all engineered meteorological and particulate features.
+- `figures/fig2_wind_resuspension_threshold.[png|pdf]`: 1D wind dependence curve with annotated v_crit transition regime and 95% bootstrap CI ribbon.
 - `figures/fig3_cementation_cliff_2d_interaction.[png|pdf]`: 2D contour heatmap isolating the moisture-particulate cementation cliff (RH x PM10).
-- `figures/fig4_dew_deficit_pm25_interaction.[png|pdf]`: 2D contour heatmap for Dew Deficit x PM2.5.
+- `figures/fig4_dew_deficit_pm25_interaction.[png|pdf]`: 2D contour heatmap for Dew Deficit x PM2.5 interaction.
+- `figures/fig5_model_benchmarks_comparison.[png|pdf]`: Cross-validated multi-metric tournament (R2, RMSE, Pearson r, MAE) across 7 model architectures.
+- `figures/fig6_techno_economic_lcoe_waterfall.[png|pdf]`: Techno-economic dispatch comparison (LCOE, water consumption, and annual soiling generation loss).
+- `figures/fig7_operational_48h_dispatch_timeline.[png|pdf]`: 48-hour forward weather horizon with hourly cementation risk score and automated cleaning actions.
+- `figures/fig8_soiling_ratio_annual_timeseries.[png|pdf]`: 8,760-hour simulated optical soiling ratio trajectories comparing Calendar vs Reactive vs Proposed XAI Dispatch.
 - `reports/tipping_points.json`: Discovered physical boundaries in machine-readable JSON format.
 - `reports/operational_decision_report.json`: Hourly 48-hour forward cleaning dispatch recommendations.
 
