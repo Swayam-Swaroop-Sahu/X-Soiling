@@ -73,40 +73,86 @@ class XAIEngine:
         self.interaction_sample_df: Optional[pd.DataFrame] = None
 
     def initialize_explainer(self, X_sample: pd.DataFrame) -> None:
-        """Initializes SHAP TreeExplainer."""
+        """Initializes SHAP TreeExplainer (or weighted ensemble TreeExplainer for stacking)."""
         logger.info("Initializing SHAP TreeExplainer on model...")
         self.sample_df = X_sample[self.feature_names].copy()
-        self.explainer = shap.TreeExplainer(self.model)
-        logger.info("SHAP TreeExplainer ready.")
+        self._ensemble_explainers: Optional[List[Tuple[str, float, Any]]] = None
+
+        if hasattr(self.model, "fitted_base_models_") and hasattr(self.model, "weight_map_"):
+            explainers: List[Tuple[str, float, Any]] = []
+            for name, est in self.model.fitted_base_models_:
+                w = float(self.model.weight_map_.get(name, 0.0))
+                if w <= 1e-6:
+                    continue
+                if name in ("random_forest", "xgboost", "lightgbm"):
+                    explainers.append((name, w, shap.TreeExplainer(est)))
+                elif name == "ridge":
+                    explainers.append((name, w, est))
+            self._ensemble_explainers = explainers
+            self.explainer = explainers[0][2] if explainers else None
+            logger.info("Ensemble SHAP explainers ready (%d active base learners).", len(explainers))
+        else:
+            self.explainer = shap.TreeExplainer(self.model)
+            logger.info("SHAP TreeExplainer ready.")
 
     def compute_shap_values(self, X: pd.DataFrame, max_samples: int = 1500) -> np.ndarray:
         """Computes SHAP attribution values."""
-        if self.explainer is None:
+        if self.explainer is None and not getattr(self, "_ensemble_explainers", None):
             self.initialize_explainer(X)
 
         sampled_X = X.sample(n=min(len(X), max_samples), random_state=42) if len(X) > max_samples else X
         self.sample_df = sampled_X[self.feature_names].copy()
 
         logger.info("Computing SHAP values for %d samples...", len(sampled_X))
-        raw_shap = self.explainer.shap_values(self.sample_df)
-
-        if isinstance(raw_shap, list):
-            self.shap_values = raw_shap[0]
+        if getattr(self, "_ensemble_explainers", None):
+            total_shap = np.zeros((len(self.sample_df), len(self.feature_names)), dtype=float)
+            total_weight = 0.0
+            for name, w, exp in self._ensemble_explainers:
+                if name == "ridge":
+                    # Exact linear Shapley values for Pipeline(scaler, Ridge) or Ridge
+                    if hasattr(exp, "named_steps"):
+                        X_tr = exp.named_steps["scaler"].transform(self.sample_df)
+                        coef = exp.named_steps["ridge"].coef_
+                    else:
+                        X_tr = self.sample_df.to_numpy(dtype=float)
+                        coef = exp.coef_
+                    vals = (X_tr - X_tr.mean(axis=0, keepdims=True)) * coef
+                else:
+                    raw = exp.shap_values(self.sample_df)
+                    vals = raw[0] if isinstance(raw, list) else raw
+                total_shap += w * np.asarray(vals, dtype=float)
+                total_weight += w
+            self.shap_values = total_shap / max(total_weight, 1e-9)
         else:
-            self.shap_values = raw_shap
+            raw_shap = self.explainer.shap_values(self.sample_df)
+            if isinstance(raw_shap, list):
+                self.shap_values = raw_shap[0]
+            else:
+                self.shap_values = raw_shap
 
         return self.shap_values
 
     def compute_interaction_values(self, X: pd.DataFrame, max_samples: int = 400) -> np.ndarray:
         """Computes SHAP TreeExplainer 2D interaction tensor [N_samples, N_features, N_features]."""
-        if self.explainer is None:
+        if self.explainer is None and not getattr(self, "_ensemble_explainers", None):
             self.initialize_explainer(X)
 
         sampled_X = X.sample(n=min(len(X), max_samples), random_state=42) if len(X) > max_samples else X
         self.interaction_sample_df = sampled_X[self.feature_names].copy()
 
         logger.info("Computing SHAP interaction tensor for %d samples...", len(self.interaction_sample_df))
-        self.interaction_values = self.explainer.shap_interaction_values(self.interaction_sample_df)
+        if getattr(self, "_ensemble_explainers", None):
+            n_f = len(self.feature_names)
+            total_inter = np.zeros((len(self.interaction_sample_df), n_f, n_f), dtype=float)
+            tree_weight = 0.0
+            for name, w, exp in self._ensemble_explainers:
+                if name in ("random_forest", "xgboost", "lightgbm"):
+                    inter = exp.shap_interaction_values(self.interaction_sample_df)
+                    total_inter += w * np.asarray(inter, dtype=float)
+                    tree_weight += w
+            self.interaction_values = total_inter / max(tree_weight, 1e-9)
+        else:
+            self.interaction_values = self.explainer.shap_interaction_values(self.interaction_sample_df)
         logger.info("SHAP interaction tensor computed successfully.")
         return self.interaction_values
 

@@ -11,7 +11,7 @@ env/
 venv/
 
 # Paper Subfolder (Kept local, excluded from public git repository as requested)
-paper/
+[Pp]aper/
 [Pp]aper*.zip
 *.aux
 *.bbl

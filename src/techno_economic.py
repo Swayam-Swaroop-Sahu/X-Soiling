@@ -59,9 +59,9 @@ class TechnoEconomicSimulator:
     def __init__(
         self,
         plant_capacity_mwp: float = 50.0,
-        wash_cost_per_mw: float = 280.0,
-        water_per_mw_m3: float = 2.40,
-        electricity_tariff_usd_per_mwh: float = 48.0,
+        wash_cost_per_mw: float = 320.0,
+        water_per_mw_m3: float = 2.50,
+        electricity_tariff_usd_per_mwh: float = 45.0,
         capex_per_kw_usd: float = 750.0,
         discount_rate: float = 0.06,
         plant_lifetime_years: int = 25,
@@ -117,8 +117,42 @@ class TechnoEconomicSimulator:
 
         # Build comparison summary DataFrame
         df_summary = pd.DataFrame([asdict(r) for r in results.values()])
+        self.last_trajectories_ = {
+            "Strategy_A_Calendar": sr_a,
+            "Strategy_B_Reactive": sr_b,
+            "Strategy_C_Proposed_XAI": sr_c,
+        }
 
         return df_summary, results
+
+    def export_summary_json(
+        self, df_summary: pd.DataFrame, output_path: Union[str, Path] = "reports/techno_economic_summary.json"
+    ) -> Path:
+        """Exports machine-readable JSON summary and daily SR trajectories for plots and dashboard."""
+        path = Path(output_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload: Dict[str, Any] = {
+            "plant_capacity_mwp": self.plant_capacity_mwp,
+            "wash_cost_per_mw_usd": self.wash_cost_per_mw,
+            "water_per_mw_m3": self.water_per_mw_m3,
+            "electricity_tariff_usd_per_mwh": self.electricity_tariff_usd_per_mwh,
+            "v_crit_mps": self.v_crit,
+            "dew_deficit_crit_c": self.dew_def_crit,
+            "strategies": df_summary.to_dict(orient="records"),
+        }
+        if hasattr(self, "last_trajectories_"):
+            # Downsample hourly trajectories to daily noon/mean SR (365 points) for compact plotting
+            daily_traj: Dict[str, List[float]] = {}
+            for k, arr in self.last_trajectories_.items():
+                n_days = len(arr) // 24
+                if n_days > 0:
+                    daily_vals = arr[: n_days * 24].reshape(n_days, 24).mean(axis=1)
+                    daily_traj[k] = [round(float(v), 5) for v in daily_vals]
+            payload["daily_sr_trajectories"] = daily_traj
+        with open(path, "w") as f:
+            json.dump(payload, f, indent=2)
+        logger.info("Saved techno-economic summary JSON to: %s", path)
+        return path
 
     def _calculate_financials(
         self,

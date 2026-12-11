@@ -25,6 +25,10 @@ if str(ROOT_DIR) not in sys.path:
 from src.data_loader import PVDataLoader
 from src.feature_engineering import FeatureEngineer
 from src.operational_engine import OperationalEngine
+from src.stacking_ensemble import (
+    optimize_stacking_multi_objective,
+    run_stacking_ablation_and_sensitivity,
+)
 from src.techno_economic import TechnoEconomicSimulator
 from src.threshold_miner import ThresholdMiner
 from src.train import ModelTrainer
@@ -59,7 +63,7 @@ def parse_arguments() -> argparse.Namespace:
         "--model-type",
         type=str,
         default="auto",
-        choices=["auto", "lightgbm", "xgboost", "random_forest", "ridge"],
+        choices=["auto", "stacking_ensemble", "lightgbm", "xgboost", "random_forest", "ridge"],
         help="Model architecture to train (auto runs full comparative benchmark suite).",
     )
     parser.add_argument(
@@ -127,13 +131,14 @@ def main():
 
     if args.model_type == "auto":
         champion_name, champion_model, bench_table = trainer.run_full_comparative_benchmark_suite(
-            X, y, clean_df, target_name=args.target
+            X, y, clean_df, target_name=args.target, include_stacking=True, tune_stacking=True
         )
         champion_metrics = trainer.metrics[f"{champion_name}_{args.target}"]
     else:
         champion_name = args.model_type
+        use_opt = champion_name == "stacking_ensemble"
         champion_model, champion_metrics = trainer.train_and_validate(
-            X, y, clean_df, target_name=args.target, model_type=champion_name
+            X, y, clean_df, target_name=args.target, model_type=champion_name, use_optuna=use_opt
         )
 
     logger.info(
@@ -211,6 +216,28 @@ def main():
     sim = TechnoEconomicSimulator(plant_capacity_mwp=50.0, tipping_points=tipping_points)
     econ_summary, _ = sim.simulate_8760h(featured_df)
     sim.export_latex_table(econ_summary, Path("paper/tables/table4_techno_economic_roi.tex"))
+    sim.export_summary_json(econ_summary, Path(args.output_dir) / "techno_economic_summary.json")
+
+    # 6b. Physics-Constrained Stacking Ablation & Beta-Sensitivity Report
+    import json
+    best_stack_params, _ = optimize_stacking_multi_objective(
+        X, y, clean_df, v_crit=tipping_points.wind_resuspension_threshold_mps, n_trials=12
+    )
+    ablation_df, beta_df, stack_weights = run_stacking_ablation_and_sensitivity(
+        X, y, clean_df, v_crit=tipping_points.wind_resuspension_threshold_mps, best_params=best_stack_params
+    )
+    stack_report_path = Path(args.output_dir) / "stacking_ablation_report.json"
+    with open(stack_report_path, "w") as f:
+        json.dump(
+            {
+                "optuna_best_params": best_stack_params,
+                "learned_simplex_weights": stack_weights,
+                "ablation": ablation_df.to_dict(orient="records"),
+                "beta_sensitivity": beta_df.to_dict(orient="records"),
+            },
+            f,
+            indent=2,
+        )
 
     elapsed = time.time() - start_time
     print("\n" + "=" * 80)

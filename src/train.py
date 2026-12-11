@@ -50,6 +50,11 @@ try:
 except ImportError:
     optuna = None
 
+from src.stacking_ensemble import (
+    PhysicsConstrainedStackingRegressor,
+    optimize_stacking_multi_objective,
+)
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("ModelTrainer")
 
@@ -253,6 +258,21 @@ class ModelTrainer:
                 ]
             )
 
+        elif model_type in ["stacking_ensemble", "stacking", "physics_stacking"]:
+            p = dict(params or {})
+            v_crit = float(p.pop("v_crit", 9.31))
+            alpha = float(p.pop("alpha", 0.02))
+            beta = float(p.pop("beta", 1.5))
+            lambda_phys = float(p.pop("lambda_phys", 1.0))
+            return PhysicsConstrainedStackingRegressor(
+                v_crit=v_crit,
+                alpha=alpha,
+                beta=beta,
+                lambda_phys=lambda_phys,
+                base_params=p if p else None,
+                random_state=self.random_state,
+            )
+
         elif model_type in ["kimber", "kimber_physical"]:
             return PhysicalKimberBaseline()
 
@@ -354,15 +374,26 @@ class ModelTrainer:
         n_splits: int = 5,
         purge_embargo_days: int = 2,
         use_optuna: bool = False,
+        v_crit: float = 9.31,
+        optuna_trials: int = 12,
     ) -> Tuple[Any, ValidationMetrics]:
         """
         Performs Purged Group Time-Series CV on clean_df and fits final production model.
         """
         splitter = PurgedGroupTimeSeriesSplit(n_splits=n_splits, purge_embargo_days=purge_embargo_days)
 
-        best_params = {}
+        best_params: Dict[str, Any] = {}
         if use_optuna and model_type in ["lightgbm", "xgboost"]:
             best_params = self.optimize_hyperparameters_optuna(X, y, clean_df, model_type=model_type, n_trials=15)
+        elif use_optuna and model_type in ["stacking_ensemble", "stacking", "physics_stacking"]:
+            best_params, pareto_df = optimize_stacking_multi_objective(
+                X, y, clean_df, v_crit=v_crit, n_trials=optuna_trials, n_splits=4, purge_embargo_days=purge_embargo_days, random_state=self.random_state
+            )
+            self.last_pareto_df_ = pareto_df
+
+        if model_type in ["stacking_ensemble", "stacking", "physics_stacking"]:
+            best_params = dict(best_params)
+            best_params.setdefault("v_crit", v_crit)
 
         fold_rmses, fold_maes, fold_r2s = [], [], []
         fold_pearsons, fold_spearmans = [], []
@@ -372,7 +403,10 @@ class ModelTrainer:
             X_val, y_val = X.iloc[val_idx], y.iloc[val_idx]
 
             fold_model = self.build_regressor(model_type, params=best_params)
-            fold_model.fit(X_train, y_train)
+            if isinstance(fold_model, PhysicsConstrainedStackingRegressor):
+                fold_model.fit(X_train, y_train, clean_df=clean_df.iloc[train_idx].reset_index(drop=True))
+            else:
+                fold_model.fit(X_train, y_train)
             val_preds = fold_model.predict(X_val)
 
             fold_rmse = float(np.sqrt(mean_squared_error(y_val, val_preds)))
@@ -405,7 +439,10 @@ class ModelTrainer:
         )
 
         final_model = self.build_regressor(model_type, params=best_params)
-        final_model.fit(X, y)
+        if isinstance(final_model, PhysicsConstrainedStackingRegressor):
+            final_model.fit(X, y, clean_df=clean_df)
+        else:
+            final_model.fit(X, y)
 
         key = f"{model_type}_{target_name}"
         self.models[key] = final_model
@@ -435,16 +472,20 @@ class ModelTrainer:
         y: pd.Series,
         clean_df: pd.DataFrame,
         target_name: str = "delta_soiling_ratio",
+        include_stacking: bool = True,
+        tune_stacking: bool = True,
+        v_crit: float = 9.31,
     ) -> Tuple[str, Any, pd.DataFrame]:
         """
         Executes complete peer-review benchmark suite across all candidate models:
-        1. Proposed: LightGBM (with Mechanistic Features)
-        2. Proposed: XGBoost (with Mechanistic Features)
-        3. Baseline: Random Forest
-        4. Baseline: Ridge Regression
-        5. Baseline: Multilayer Perceptron (MLP)
-        6. Baseline: Physical Kimber Model
-        7. Baseline: Physical Piedra-Gueymard Model
+        1. Proposed: Physics-Constrained Stacking Ensemble (RF + XGB + LGBM + Ridge)
+        2. Proposed: LightGBM (with Mechanistic Features)
+        3. Proposed: XGBoost (with Mechanistic Features)
+        4. Baseline: Random Forest
+        5. Baseline: Ridge Regression
+        6. Baseline: Multilayer Perceptron (MLP)
+        7. Baseline: Physical Kimber Model
+        8. Baseline: Physical Piedra-Gueymard Model
 
         Generates structured DataFrame corresponding to Table 2 of the manuscript.
         """
@@ -457,14 +498,24 @@ class ModelTrainer:
             "kimber",
             "piedra_gueymard",
         ]
+        if include_stacking:
+            candidate_models.insert(0, "stacking_ensemble")
 
         benchmark_records = []
         trained_models: Dict[str, Tuple[Any, ValidationMetrics]] = {}
 
         for m_type in candidate_models:
             try:
+                use_opt = tune_stacking and (m_type == "stacking_ensemble")
                 model, met = self.train_and_validate(
-                    X=X, y=y, clean_df=clean_df, target_name=target_name, model_type=m_type, n_splits=5
+                    X=X,
+                    y=y,
+                    clean_df=clean_df,
+                    target_name=target_name,
+                    model_type=m_type,
+                    n_splits=5,
+                    use_optuna=use_opt,
+                    v_crit=v_crit,
                 )
                 trained_models[m_type] = (model, met)
                 benchmark_records.append(asdict(met))
@@ -497,8 +548,9 @@ class ModelTrainer:
         Retrieves the pre-trained champion model or executes the comparative benchmark suite,
         returning (champion_type, champion_model, champion_metrics).
         """
-        # Attempt to load pre-trained champion if available in output_dir
-        for candidate in ["random_forest", "xgboost", "lightgbm"]:
+        # Attempt to load pre-trained champion with highest R^2 if available in output_dir
+        best_candidate: Optional[Tuple[str, Any, ValidationMetrics]] = None
+        for candidate in ["stacking_ensemble", "random_forest", "xgboost", "lightgbm"]:
             key = f"{candidate}_{target_name}"
             model_path = self.output_dir / f"{key}_model.pkl"
             if model_path.exists():
@@ -509,10 +561,14 @@ class ModelTrainer:
                     metrics = ValidationMetrics(**met_dict)
                     self.models[key] = data["model"]
                     self.metrics[key] = metrics
-                    logger.info("Loaded pre-trained champion model: %s (%s)", candidate.upper(), key)
-                    return candidate, data["model"], metrics
+                    if best_candidate is None or metrics.r2 > best_candidate[2].r2:
+                        best_candidate = (candidate, data["model"], metrics)
                 except Exception as e:
                     logger.warning("Could not deserialize checkpoint for %s: %s", key, e)
+
+        if best_candidate is not None:
+            logger.info("Loaded pre-trained champion model: %s (R2=%.4f)", best_candidate[0].upper(), best_candidate[2].r2)
+            return best_candidate
 
         # Fallback to full benchmark suite
         champion_type, champion_model, benchmark_df = self.run_full_comparative_benchmark_suite(

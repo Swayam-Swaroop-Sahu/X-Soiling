@@ -1,0 +1,280 @@
+{
+  "v_crit_used_mps": 9.312291571537662,
+  "optuna_best_params": {
+    "rf_n_estimators": 222,
+    "rf_max_depth": 6,
+    "rf_min_samples_split": 6,
+    "rf_min_samples_leaf": 2,
+    "rf_max_features": 0.7658143086984273,
+    "xgb_n_estimators": 130,
+    "xgb_learning_rate": 0.028145325212664,
+    "xgb_max_depth": 4,
+    "xgb_min_child_weight": 5,
+    "xgb_subsample": 0.8775114942710426,
+    "xgb_colsample_bytree": 0.9274425485152653,
+    "xgb_reg_lambda": 0.9144461425317577,
+    "lgbm_n_estimators": 139,
+    "lgbm_learning_rate": 0.0437858962290763,
+    "lgbm_max_depth": 7,
+    "lgbm_num_leaves": 27,
+    "lgbm_min_child_samples": 24,
+    "lgbm_reg_alpha": 0.030296104428212477,
+    "lgbm_reg_lambda": 0.05315654549305854,
+    "ridge_alpha": 2.6628663532186017,
+    "alpha": 1.2131354669452383e-05,
+    "beta": 0.07625604949001462,
+    "lambda_phys": 1.0
+  },
+  "pareto_trials_count": 1,
+  "learned_simplex_weights": {
+    "random_forest": 0.42325127859233314,
+    "xgboost": 0.021537579295563845,
+    "lightgbm": 0.5133550028505898,
+    "ridge": 0.041856139261513214
+  },
+  "ablation": [
+    {
+      "variant": "Physics-Constrained Stacking (Proposed)",
+      "r2": 0.2383386078486856,
+      "rmse": 0.006504882815434987,
+      "mae": 0.0052731928233643015,
+      "pearson_r": 0.57489530025063,
+      "spearman_rho": 0.614945054945055,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.42325127859233314,
+        "xgboost": 0.021537579295563845,
+        "lightgbm": 0.5133550028505898,
+        "ridge": 0.041856139261513214
+      }
+    },
+    {
+      "variant": "Simplex-Constrained Stacking (No Physics)",
+      "r2": 0.23139988574190057,
+      "rmse": 0.006533654283408094,
+      "mae": 0.00529899644653935,
+      "pearson_r": 0.6111357529187292,
+      "spearman_rho": 0.6105494505494506,
+      "aero_violation_rate_pct": 100.0,
+      "weights": {
+        "random_forest": 0.41641442452692,
+        "xgboost": 0.0215375792955638,
+        "lightgbm": 0.5217571462271335,
+        "ridge": 0.040290849950382734
+      }
+    },
+    {
+      "variant": "Unconstrained Ridge Stacking (4-Model)",
+      "r2": 0.15670334199902938,
+      "rmse": 0.006841164179105427,
+      "mae": 0.00560420314468456,
+      "pearson_r": 0.5925440153805305,
+      "spearman_rho": 0.5806593406593408,
+      "aero_violation_rate_pct": 100.0,
+      "weights": {
+        "random_forest": 0.26005072044676014,
+        "xgboost": 0.15107307396957662,
+        "lightgbm": 0.22342395541403465,
+        "ridge": 0.005018062988614386
+      }
+    },
+    {
+      "variant": "Unconstrained Ridge Stacking (RF+XGB+LGBM)",
+      "r2": 0.17908487989297164,
+      "rmse": 0.006751769448268769,
+      "mae": 0.00550900016694731,
+      "pearson_r": 0.588535024527512,
+      "spearman_rho": 0.5797802197802199,
+      "aero_violation_rate_pct": 100.0,
+      "weights": {
+        "random_forest": 0.3343197190600453,
+        "xgboost": 0.09532620210665273,
+        "lightgbm": 0.30632428855066507
+      }
+    }
+  ],
+  "beta_sensitivity": [
+    {
+      "beta": 0.0,
+      "lambda_phys": 0.0,
+      "r2": 0.23139988574190057,
+      "rmse": 0.006533654283408094,
+      "mae": 0.00529899644653935,
+      "pearson_r": 0.6111357529187292,
+      "aero_violation_rate_pct": 100.0,
+      "weights": {
+        "random_forest": 0.41641442452692,
+        "xgboost": 0.0215375792955638,
+        "lightgbm": 0.5217571462271335,
+        "ridge": 0.040290849950382734
+      }
+    },
+    {
+      "beta": 0.05,
+      "lambda_phys": 1.0,
+      "r2": 0.23790871494071553,
+      "rmse": 0.00650674513957854,
+      "mae": 0.005274948069787227,
+      "pearson_r": 0.5744987657019145,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.4224030173123727,
+        "xgboost": 0.021537579295563835,
+        "lightgbm": 0.5157685534416808,
+        "ridge": 0.040290849950382734
+      }
+    },
+    {
+      "beta": 0.25,
+      "lambda_phys": 1.0,
+      "r2": 0.24140536939025098,
+      "rmse": 0.006491305166277855,
+      "mae": 0.005264480125609436,
+      "pearson_r": 0.5706042525931921,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.35863201206139966,
+        "xgboost": 0.021537579295563818,
+        "lightgbm": 0.5027146900326415,
+        "ridge": 0.11711571861039508
+      }
+    },
+    {
+      "beta": 0.5,
+      "lambda_phys": 1.0,
+      "r2": 0.22127512375832126,
+      "rmse": 0.006580162404072108,
+      "mae": 0.005333658798003535,
+      "pearson_r": 0.5300605621111614,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.16208541763185794,
+        "xgboost": 0.02153757929556383,
+        "lightgbm": 0.5325007777070387,
+        "ridge": 0.2838762253655396
+      }
+    },
+    {
+      "beta": 1.0,
+      "lambda_phys": 1.0,
+      "r2": 0.21994068550129975,
+      "rmse": 0.0065859221141710885,
+      "mae": 0.005340362960736676,
+      "pearson_r": 0.5220580852184312,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.15412329415940565,
+        "xgboost": 0.0215375792955638,
+        "lightgbm": 0.5062798157717866,
+        "ridge": 0.31805931077324384
+      }
+    },
+    {
+      "beta": 2.5,
+      "lambda_phys": 1.0,
+      "r2": 0.21741271765044523,
+      "rmse": 0.006597010636755103,
+      "mae": 0.005358112238477534,
+      "pearson_r": 0.5038079377185107,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.15412329415940565,
+        "xgboost": 0.0215375792955638,
+        "lightgbm": 0.42816648217703845,
+        "ridge": 0.3961726443679922
+      }
+    },
+    {
+      "beta": 5.0,
+      "lambda_phys": 1.0,
+      "r2": 0.2142287325851496,
+      "rmse": 0.006610871478321019,
+      "mae": 0.005368136983911824,
+      "pearson_r": 0.49399238609578394,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.1541232941594056,
+        "xgboost": 0.021537579295563967,
+        "lightgbm": 0.384048276594648,
+        "ridge": 0.4402908499503824
+      }
+    },
+    {
+      "beta": 10.0,
+      "lambda_phys": 1.0,
+      "r2": 0.21422873258515063,
+      "rmse": 0.006610871478321014,
+      "mae": 0.005368136983911818,
+      "pearson_r": 0.4939923860957839,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.1541232941594056,
+        "xgboost": 0.0215375792955638,
+        "lightgbm": 0.3840482765946479,
+        "ridge": 0.44029084995038276
+      }
+    }
+  ],
+  "multi_station_cohort": [
+    {
+      "cohort": "Station A: Arid Desert (8,760h)",
+      "rmse": 0.006504882815434987,
+      "mae": 0.0052731928233643015,
+      "r2": 0.2383386078486856,
+      "pearson_r": 0.57489530025063,
+      "spearman_rho": 0.614945054945055,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.42325127859233314,
+        "xgboost": 0.021537579295563845,
+        "lightgbm": 0.5133550028505898,
+        "ridge": 0.041856139261513214
+      }
+    },
+    {
+      "cohort": "Station B: Semi-Arid Urban (8,760h)",
+      "rmse": 0.008450334976559854,
+      "mae": 0.006390924663491592,
+      "r2": 0.018434103768207356,
+      "pearson_r": 0.4044700271859506,
+      "spearman_rho": 0.29934065934065934,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.22621192836125323,
+        "xgboost": 0.021259650653649115,
+        "lightgbm": 0.4416170618005907,
+        "ridge": 0.3109113591845071
+      }
+    },
+    {
+      "cohort": "Station C: Coastal Humid (8,760h)",
+      "rmse": 0.018176245636900835,
+      "mae": 0.014884751373384126,
+      "r2": -1.14900899602731,
+      "pearson_r": 0.5161497916285764,
+      "spearman_rho": 0.5147252747252746,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.23820287031164752,
+        "xgboost": 0.5475936980489047,
+        "lightgbm": 0.08820039777892985,
+        "ridge": 0.1260030338605179
+      }
+    },
+    {
+      "cohort": "Pooled Multi-Station Cohort (26,280h)",
+      "rmse": 0.012628196771063447,
+      "mae": 0.008413377844135022,
+      "r2": 0.3099134445662419,
+      "pearson_r": 0.5803069867079678,
+      "spearman_rho": 0.5369072787677438,
+      "aero_violation_rate_pct": 0.0,
+      "weights": {
+        "random_forest": 0.2066717925256675,
+        "xgboost": 0.16452652862866346,
+        "lightgbm": 0.3790682868598962,
+        "ridge": 0.24973339198577293
+      }
+    }
+  ]
+}

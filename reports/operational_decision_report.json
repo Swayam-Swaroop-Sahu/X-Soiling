@@ -2,14 +2,14 @@
   "summary": {
     "forecast_duration_hours": 48,
     "discovered_physical_boundaries": {
-      "wind_resuspension_threshold_mps": 9.215014480064655,
+      "wind_resuspension_threshold_mps": 9.312291571537662,
       "critical_relative_humidity_pct": 72.0,
       "cementation_dew_deficit_celsius": 2.8
     },
     "operational_highlights": {
       "total_cementation_alerts_count": 11,
       "free_cleaning_windows_count": 4,
-      "net_forecasted_soiling_delta": -0.1462,
+      "net_forecasted_soiling_delta": -0.1493,
       "primary_recommendation": "DISPATCH_PREVENTIVE_CLEANING"
     }
   },
@@ -406,9 +406,9 @@
       "free_cleaning_predicted": true,
       "free_cleaning_hours": 1,
       "recommended_action": "DEFER_WASH_FOR_WIND_CLEANING",
-      "action_rationale": "Dry wind speed (10.3 m/s) exceeds resuspension boundary (9.2 m/s). Aerodynamic lift will naturally dislodge surface dust.",
+      "action_rationale": "Dry wind speed (10.3 m/s) exceeds resuspension boundary (9.3 m/s). Aerodynamic lift will naturally dislodge surface dust.",
       "cost_water_saving_potential": "Direct water savings (~2.5 L/panel) and cancels planned robotic cleaning cycle.",
-      "expected_delta_soiling_ratio": 0.01268
+      "expected_delta_soiling_ratio": 0.0119
     },
     {
       "timestamp": "2026-10-29 12:00:00",
@@ -417,9 +417,9 @@
       "free_cleaning_predicted": true,
       "free_cleaning_hours": 1,
       "recommended_action": "DEFER_WASH_FOR_WIND_CLEANING",
-      "action_rationale": "Dry wind speed (10.6 m/s) exceeds resuspension boundary (9.2 m/s). Aerodynamic lift will naturally dislodge surface dust.",
+      "action_rationale": "Dry wind speed (10.6 m/s) exceeds resuspension boundary (9.3 m/s). Aerodynamic lift will naturally dislodge surface dust.",
       "cost_water_saving_potential": "Direct water savings (~2.5 L/panel) and cancels planned robotic cleaning cycle.",
-      "expected_delta_soiling_ratio": 0.01508
+      "expected_delta_soiling_ratio": 0.0143
     },
     {
       "timestamp": "2026-10-29 13:00:00",
@@ -428,9 +428,9 @@
       "free_cleaning_predicted": true,
       "free_cleaning_hours": 1,
       "recommended_action": "DEFER_WASH_FOR_WIND_CLEANING",
-      "action_rationale": "Dry wind speed (9.4 m/s) exceeds resuspension boundary (9.2 m/s). Aerodynamic lift will naturally dislodge surface dust.",
+      "action_rationale": "Dry wind speed (9.4 m/s) exceeds resuspension boundary (9.3 m/s). Aerodynamic lift will naturally dislodge surface dust.",
       "cost_water_saving_potential": "Direct water savings (~2.5 L/panel) and cancels planned robotic cleaning cycle.",
-      "expected_delta_soiling_ratio": 0.00548
+      "expected_delta_soiling_ratio": 0.0047
     },
     {
       "timestamp": "2026-10-29 14:00:00",
@@ -439,9 +439,9 @@
       "free_cleaning_predicted": true,
       "free_cleaning_hours": 1,
       "recommended_action": "DEFER_WASH_FOR_WIND_CLEANING",
-      "action_rationale": "Dry wind speed (9.6 m/s) exceeds resuspension boundary (9.2 m/s). Aerodynamic lift will naturally dislodge surface dust.",
+      "action_rationale": "Dry wind speed (9.6 m/s) exceeds resuspension boundary (9.3 m/s). Aerodynamic lift will naturally dislodge surface dust.",
       "cost_water_saving_potential": "Direct water savings (~2.5 L/panel) and cancels planned robotic cleaning cycle.",
-      "expected_delta_soiling_ratio": 0.00708
+      "expected_delta_soiling_ratio": 0.0063
     },
     {
       "timestamp": "2026-10-29 15:00:00",

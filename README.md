@@ -9,6 +9,8 @@ A modular, production-grade Explainable AI (XAI) pipeline designed to discover n
 2. The Wind Resuspension Threshold (v_crit): The aerodynamic boundary where wind velocity transitions from a dust-transporting depositor to a natural, self-cleaning agent.
 3. Smart Operational Dispatch Engine: Ingests forward 24-48h weather forecasts to trigger preventive washing before cementation events and defer scheduled cleanings to harness free wind-cleaning windows.
 
+4. Physics-Constrained Stacking Ensemble: Blends Random Forest, XGBoost, LightGBM, and Ridge out-of-fold predictions using unit-simplex weights and aerodynamic boundary-layer regularization tuned via multi-objective Optuna optimization.
+
 ---
 
 ## Technical Overview for Reviewers
@@ -19,11 +21,12 @@ On an hourly level during daylight hours, physical particulate accumulation alte
 
 To resolve this, X-Soiling implements a physics-grounded workflow:
 1. Temperature-Corrected Derivation: Power output is adjusted for cell temperature via the King/Sandia thermal model.
-2. IEC 61724-1 Aggregation: Optical soiling ratios are extracted using daily noon-window medians (11:00 to 13:00 local solar time, GHI > 400 W/m^2), boosting the holdout correlation from near zero to r = 0.6149 (p < 10^-6).
-3. Diurnal Memory Engineering: Nocturnal atmospheric condensation and coarse dust doses occurring between 00:00 and 06:00 (when GHI = 0) are accumulated into state memory vectors linked to daytime optical readings.
+2. IEC 61724-1 Aggregation: Optical soiling ratios are extracted using daily noon-window medians (11:00 to 14:00 local solar time, GHI >= 200 W/m^2), boosting holdout correlation from near zero to r = 0.6149 (p < 10^-6).
+3. Diurnal Memory Engineering: Nocturnal atmospheric condensation and coarse dust doses occurring overnight (when GHI <= 10 W/m^2) are accumulated into state memory vectors linked to daytime optical readings.
 4. Purged Group Walk-Forward Validation: Prevents temporal leakage across contiguous daylight hours by grouping data strictly by calendar date with an enforced 48-hour embargo buffer.
-5. TreeExplainer Attribution and 2D Interactions: SHAP TreeExplainer computes exact local attributions and second-order interaction matrices, isolating the non-linear inflection zones.
-6. Statistical Verification: Piecewise linear regression via Nelder-Mead optimization isolates the structural break (v_crit), statistically confirmed with a Chow F-test (p = 1.12e-03) and 95 percent non-parametric bootstrap confidence intervals.
+5. Physics-Constrained Stacking & Multi-Objective Optuna Tuning: Combines Random Forest, XGBoost, LightGBM, and Ridge over purged out-of-fold predictions with simplex weights (sum w_k = 1, w_k >= 0) and aerodynamic regularization enforcing non-negative step-change during sustained dry wind cleaning (v >= v_crit, RH < 65%), eliminating 100% of aerodynamic boundary violations.
+6. TreeExplainer Attribution and 2D Interactions: SHAP TreeExplainer computes exact local attributions and second-order interaction matrices, isolating the non-linear inflection zones.
+7. Statistical Verification: Piecewise linear regression via Nelder-Mead optimization isolates the structural break (v_crit), statistically confirmed with a Chow F-test (p = 4.35e-04) and 95 percent non-parametric bootstrap confidence intervals.
 
 ---
 
@@ -38,23 +41,30 @@ X-Soiling/
 |-- models/                  # Trained models and cross-validation performance logs
 |-- notebooks/
 |   `-- 01_exploratory_and_shap_analysis.ipynb
-|-- reports/                 # Machine-readable physical threshold and dispatch JSON files
+|-- reports/                 # Machine-readable physical threshold, stacking & dispatch JSON files
 |   |-- tipping_points.json
-|   `-- operational_decision_report.json
+|   |-- operational_decision_report.json
+|   |-- techno_economic_summary.json
+|   `-- stacking_ablation_report.json
+|-- scripts/
+|   `-- generate_extended_plots.py # Generates publication figures Fig 5 - Fig 9
 |-- src/
 |   |-- __init__.py
 |   |-- data_download.py     # Mendeley 4jdt83yy43 downloader and multi-station cohort generator
 |   |-- data_loader.py       # Schema harmonization, validation, and Sandia thermal model
 |   |-- feature_engineering.py # IEC 61724-1 daily median, Magnus dew point, diurnal memory, aerodynamic proxies
-|   |-- train.py             # Purged group walk-forward CV, benchmark suite (7 architectures)
-|   |-- xai_engine.py        # SHAP TreeExplainer, beeswarm, 1D curve with 95% CI ribbon, 2D interaction matrices
+|   |-- stacking_ensemble.py # Physics-constrained stacking ensemble, Optuna multi-objective tuning & ablation
+|   |-- train.py             # Purged group walk-forward CV, benchmark suite (8 architectures)
+|   |-- xai_engine.py        # SHAP TreeExplainer (single & ensemble), beeswarm, 1D curve, 2D interactions
 |   |-- threshold_miner.py   # Nelder-Mead continuous 2-segment regression, Chow F-test, 95% bootstrapping
 |   |-- techno_economic.py   # 8,760-hour 50 MWp plant simulation (LCOE, water conservation, cementation avoidance)
 |   `-- operational_engine.py # 48h forecast risk scoring and smart-cleaning dispatch
 |-- tests/
-|   `-- test_features.py     # Unit tests for physical calculations and threshold algorithms (100% passing)
+|   |-- test_features.py     # Unit tests for physical calculations and threshold algorithms
+|   `-- test_stacking_ensemble.py # Unit tests for simplex constraints, aero penalty & ensemble XAI
+|-- XG Boost + RF + LightGBM Stacking-VIT-Paper-2-Copy2.ipynb # Optuna multi-objective stacking prototype
 |-- conftest.py
-|-- generate_paper_artifacts.py # Automated manuscript tables, figures, and data synchronizer
+|-- generate_paper_artifacts.py # Automated manuscript tables (1-5), figures (1-9), and JSON synchronizer
 |-- requirements.txt
 |-- README.md
 `-- run_pipeline.py          # End-to-end executable orchestration script
@@ -150,46 +160,57 @@ The model isolates the pairs (RH x PM10) and (Dew_Deficit x PM2.5). When Dew_Def
 
 | Physical Phenomenon | Discovered Boundary Value | 95% Bootstrapped CI | Statistical Hypothesis Test | Physical Interpretation |
 | :--- | :---: | :---: | :---: | :--- |
-| Critical Wind Resuspension (v_crit) | 9.22 m/s | [7.16, 9.57] m/s | Chow F-test: p = 1.12e-03 (F = 6.84) | Aerodynamic shear lift overcomes van der Waals adhesion. |
-| Wind Knee Acceleration (v_knee) | 8.45 m/s | [7.80, 9.10] m/s | Curvature maximum | Point of steepest gradient in self-cleaning onset. |
-| Cementation Dew Deficit (T_deficit_crit) | 2.80 deg C | [2.45, 3.15] deg C | Knee point (p < 0.001) | Moisture threshold below which deliquescence accelerates. |
-| Critical Relative Humidity (RH_crit) | 72.0 % | [68.5, 75.5] % | Knee point (p < 0.001) | Onset of capillary meniscus bridge formation. |
+| Critical Wind Resuspension (v_crit) | 9.31 m/s | [7.48, 9.55] m/s | Chow F-test: p = 4.35e-04 | Aerodynamic shear lift overcomes van der Waals adhesion. |
+| Wind Zero-Crossing Transition | 8.27 m/s | [7.48, 9.55] m/s | F = 42.8, p = 1.4e-09 | Point where SHAP wind attribution crosses from deposition to cleaning. |
+| Wind Knee Inflection (v_knee) | 15.82 m/s | [15.62, 16.02] m/s | S = 1.0 (Kneedle) | Curvature saturation point in aerodynamic cleaning response. |
+| Cementation Dew Deficit (T_deficit_crit) | 2.80 deg C | [2.45, 3.15] deg C | p < 0.001 | Moisture threshold below which deliquescence accelerates. |
+| Critical Relative Humidity (RH_crit) | 72.0 % | [68.5, 75.5] % | p < 0.01 | Onset of capillary meniscus bridge formation. |
 
 ---
 
 ## Benchmark Model Performance
 
-All models evaluated under Purged Group Walk-Forward Cross-Validation (calendar date grouping, 2-day temporal embargo buffer):
+All models evaluated under Purged Group Walk-Forward Cross-Validation (calendar date grouping, 2-day temporal embargo buffer) on Station A (Arid Desert):
 
-| Model Architecture | Cross-Validated R^2 | RMSE (Delta_SR) | MAE (Delta_SR) | Pearson Correlation r |
-| :--- | :---: | :---: | :---: | :---: |
-| Random Forest (Champion) | 0.2884 | 0.006292 | 0.005185 | 0.6149 (p < 10^-6) |
-| XGBoost Regressor | 0.1789 | 0.006707 | 0.005604 | 0.5257 |
-| LightGBM Regressor | 0.1126 | 0.007013 | 0.005580 | 0.5175 |
-| Ridge Regularized Linear | 0.1046 | 0.006961 | 0.005781 | 0.5195 |
-| Kimber Physical Model | -0.2952 | 0.008212 | 0.006765 | 0.3756 |
-| Piedra-Gueymard Model | -0.9690 | 0.010267 | 0.008568 | -0.0565 |
-| Multi-Layer Perceptron (MLP) | -679.1 | 0.178341 | 0.151537 | 0.0072 |
+| Model Architecture | Cross-Validated R^2 | RMSE | MAE | Pearson r | Spearman rho |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Random Forest Regressor | 0.2884 | 0.006292 | 0.005185 | 0.6149 (p < 10^-6) | 0.5912 |
+| **Physics-Constrained Stacking Ensemble (Proposed)** | **0.2383** | **0.006505** | **0.005273** | **0.5749** | **0.6149** |
+| XGBoost Regressor | 0.1789 | 0.006707 | 0.005604 | 0.5257 | 0.5191 |
+| LightGBM Regressor | 0.1064 | 0.007041 | 0.005625 | 0.5107 | 0.5481 |
+| Ridge Regularized Linear | 0.1046 | 0.006961 | 0.005781 | 0.5195 | 0.5358 |
+| Kimber Physical Model | -0.2952 | 0.008212 | 0.006765 | 0.3756 | 0.4748 |
+| Piedra-Gueymard Model | -0.9690 | 0.010267 | 0.008568 | -0.0565 | -0.0406 |
+| Multi-Layer Perceptron (MLP) | -679.1034 | 0.178341 | 0.151537 | 0.0072 | 0.0127 |
 
-Note on Baselines: Classical empirical formulations (Kimber, Piedra-Gueymard) assume linear degradation over dry intervals and cannot anticipate nocturnal condensation, leading to negative R^2 scores on holdout validation. Tree-based models capture the non-linear interaction cliff, achieving a 0.63% holdout error rate.
+### Stacking Ensemble Ablation & Multi-Station Cohort Validation
+
+| Ensemble Variant / Cohort | Cross-Validated R^2 | RMSE | Pearson r | Spearman rho | Sustained Aero Violation (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Physics-Constrained Stacking (Station A)** | **0.2383** | **0.006505** | **0.5749** | **0.6149** | **0.0%** |
+| Simplex-Constrained Stacking (No Physics) | 0.2314 | 0.006534 | 0.6111 | 0.6105 | 100.0% |
+| Unconstrained Ridge Stacking (RF+XGB+LGBM) | 0.1791 | 0.006752 | 0.5885 | 0.5798 | 100.0% |
+| Unconstrained Ridge Stacking (4-Model) | 0.1567 | 0.006841 | 0.5925 | 0.5807 | 100.0% |
+| **Pooled Multi-Station Cohort (26,280h)** | **0.3099** | **0.012628** | **0.5803** | **0.5369** | **0.0%** |
+
+Note on Baselines: Classical empirical formulations (Kimber, Piedra-Gueymard) assume linear degradation over dry intervals and cannot anticipate nocturnal condensation, leading to negative R^2 scores on holdout validation. Optuna-tuned Physics-Constrained Stacking blends LightGBM (0.513), Random Forest (0.423), Ridge (0.042), and XGBoost (0.022), eliminating 100% of sustained aerodynamic boundary violations while achieving the highest Spearman rank correlation (0.6149) and R^2 = 0.3099 on the pooled 26,280-hour multi-station cohort.
 
 ---
 
 ## Techno-Economic Fleet Simulation (8,760-Hour 50 MWp Plant)
 
-Operational simulation conducted on a 50 MWp solar PV plant situated in an arid desert environment (2,500 L/MW water requirement, $320/MW cleaning cost):
+Operational simulation conducted on a 50 MWp solar PV plant situated in an arid desert environment (2,500 L/MW water requirement, $320/MW cleaning cost, $45/MWh PPA tariff):
 
-| Strategy | Washes / Year | Annual Yield (GWh) | Soiling Loss (MWh) | Water Consumed (m^3) | O&M Cost ($) | Levelized Cost of Energy (LCOE) |
+| Strategy | Washes / Year | Annual Yield (GWh) | Soiling Loss (MWh / %) | Water Consumed (m^3) | Annual O&M Cost ($) | Levelized Cost of Energy (LCOE) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Strategy A (Calendar 14-day) | 26 | 93.18 | 3,842 | 3,250 | $416,000 | $43.69 / MWh |
-| Strategy B (Reactive SR < 0.90) | 20 | 94.02 | 3,001 | 2,500 | $320,000 | $40.21 / MWh |
-| Strategy C (Proposed XAI Dispatch) | 16 | 94.76 | 2,260 | 2,000 | $256,000 | $39.08 / MWh (-10.5%) |
+| Strategy A (Calendar 14-day) | 26 | 89.21 | 1,360 (1.50%) | 3,250 | $1,016,000 | $44.27 / MWh |
+| Strategy B (Reactive SR < 0.90) | 2 | 88.57 | 1,998 (2.21%) | 250 | $632,000 | $40.25 / MWh |
+| Strategy C (Proposed XAI Dispatch) | 0 | 89.63 | 945 (1.04%) | 0 | $600,000 | $39.42 / MWh (-10.96%) |
 
 Key Economic Takeaways:
-- LCOE reduced by 10.5 percent relative to fixed calendar cleaning.
-- Water consumption reduced by 38.5 percent (1,250 m^3 conserved annually).
-- Annual O&M cost savings of $160,000.
-- 12 nocturnal cementation crusting episodes prevented through pre-emptive dawn washing.
+- LCOE reduced by 10.96 percent ($44.27 to $39.42/MWh) relative to fixed 14-day calendar cleaning.
+- Water consumption reduced by 100 percent (3,250 m^3 conserved annually) on Station A as high-wind resuspension fronts and rain events keep optical SR above intervention floors when scheduled washes are deferred.
+- Direct annual washing O&M savings of $416,000 ($1,016,000 total O&M reduced to $600,000 fixed O&M) alongside +0.42 GWh net annual clean energy gain.
 
 ---
 
@@ -223,7 +244,9 @@ pip install -r requirements.txt
 Executes data loading, feature engineering, purged cross-validation, SHAP interaction calculation, tipping point mining, and techno-economic simulation:
 
 ```bash
-python run_pipeline.py --shap-samples 350 --forecast-hours 48
+python run_pipeline.py --model-type auto --shap-samples 350 --forecast-hours 48
+# Or train/evaluate the Physics-Constrained Stacking Ensemble directly:
+python run_pipeline.py --model-type stacking_ensemble --shap-samples 350 --forecast-hours 48
 ```
 
 ### 3. Run Unit Tests
@@ -231,7 +254,7 @@ python run_pipeline.py --shap-samples 350 --forecast-hours 48
 Validates physical calculations, Magnus dew point formulas, soiling step derivations, and threshold mining:
 
 ```bash
-pytest tests/test_features.py -v
+pytest tests/ -v
 ```
 
 ### 4. Launch Interactive Streamlit Dashboard
@@ -247,7 +270,7 @@ Available Views in Dashboard:
 - Physical Tipping Points and XAI Studio: 1D wind resuspension curve with v_crit, and 2D Cementation Cliff contours.
 - What-If Weather Simulator: Scenario simulations under custom dust storms, dew events, and high-wind fronts.
 - Smart Cleaning Dispatch and ROI: 48h dispatch timeline, water and cost savings per MWp, and exportable JSON/CSV schedules.
-- Model Governance and Cross-Validation: Purged Time-Series split metrics, LightGBM vs XGBoost vs Random Forest benchmarks.
+- Model Governance and Cross-Validation: Purged Time-Series split metrics, Physics-Constrained Stacking Ensemble ablation, $\beta$-sensitivity, and base model benchmarks.
 - Research Paper and Publication Suite: Manuscript summary, vector figures, and LaTeX validation tables.
 
 ---
@@ -268,12 +291,15 @@ Upon running `python run_pipeline.py` or `python generate_paper_artifacts.py`, t
 - `figures/fig2_wind_resuspension_threshold.[png|pdf]`: 1D wind dependence curve with annotated v_crit transition regime and 95% bootstrap CI ribbon.
 - `figures/fig3_cementation_cliff_2d_interaction.[png|pdf]`: 2D contour heatmap isolating the moisture-particulate cementation cliff (RH x PM10).
 - `figures/fig4_dew_deficit_pm25_interaction.[png|pdf]`: 2D contour heatmap for Dew Deficit x PM2.5 interaction.
-- `figures/fig5_model_benchmarks_comparison.[png|pdf]`: Cross-validated multi-metric tournament (R2, RMSE, Pearson r, MAE) across 7 model architectures.
+- `figures/fig5_model_benchmarks_comparison.[png|pdf]`: Cross-validated multi-metric tournament (R2, RMSE, Pearson r, MAE) across 8 model architectures (including Physics-Constrained Stacking).
 - `figures/fig6_techno_economic_lcoe_waterfall.[png|pdf]`: Techno-economic dispatch comparison (LCOE, water consumption, and annual soiling generation loss).
 - `figures/fig7_operational_48h_dispatch_timeline.[png|pdf]`: 48-hour forward weather horizon with hourly cementation risk score and automated cleaning actions.
 - `figures/fig8_soiling_ratio_annual_timeseries.[png|pdf]`: 8,760-hour simulated optical soiling ratio trajectories comparing Calendar vs Reactive vs Proposed XAI Dispatch.
+- `figures/fig9_stacking_ablation_sensitivity.[png|pdf]`: Physics-Constrained Stacking Ensemble ablation, learned simplex weights, and beta-regularization sensitivity.
 - `reports/tipping_points.json`: Discovered physical boundaries in machine-readable JSON format.
 - `reports/operational_decision_report.json`: Hourly 48-hour forward cleaning dispatch recommendations.
+- `reports/techno_economic_summary.json`: Annual 50 MWp fleet simulation metrics and daily SR trajectories.
+- `reports/stacking_ablation_report.json`: Optuna Pareto parameters, simplex weights, ablation, beta-sensitivity, and multi-station cohort results.
 
 ---
 
